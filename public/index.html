@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Auto Job Apply — JD Parser</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #111827;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --accent: #22c55e;
+        --danger: #ef4444;
+        --border: #1f2937;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+        background: radial-gradient(1000px 600px at 80% -10%, #1f2937, transparent 70%), var(--bg);
+        color: var(--text);
+      }
+      header {
+        padding: 28px 20px 10px;
+        text-align: center;
+      }
+      header h1 {
+        margin: 0 0 6px;
+        font-size: 26px;
+        letter-spacing: 0.3px;
+      }
+      header p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .container {
+        max-width: 880px;
+        margin: 28px auto 40px;
+        padding: 0 16px;
+      }
+      .card {
+        background: linear-gradient(180deg, rgba(34,197,94,0.04), rgba(34,197,94,0.02) 12%, rgba(17,24,39,1) 36%);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: 0 10px 24px rgba(0,0,0,0.25);
+      }
+      label {
+        display: block;
+        font-size: 13px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      input[type="url"] {
+        width: 100%;
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        background: #0b1220;
+        color: var(--text);
+        border-radius: 10px;
+        outline: none;
+      }
+      input[type="url"]:focus {
+        border-color: #2dd4bf;
+        box-shadow: 0 0 0 3px rgba(45,212,191,0.15);
+      }
+      .actions {
+        margin-top: 12px;
+        display: flex;
+        gap: 10px;
+      }
+      button {
+        appearance: none;
+        border: none;
+        background: var(--accent);
+        color: #052e16;
+        font-weight: 600;
+        padding: 10px 16px;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      button:disabled { opacity: 0.6; cursor: not-allowed; }
+      .muted-btn {
+        background: #374151;
+        color: #e5e7eb;
+      }
+      .result {
+        margin-top: 18px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .panel {
+        border: 1px solid var(--border);
+        background: #0b1220;
+        border-radius: 12px;
+        padding: 14px;
+      }
+      .panel h3 { margin: 0 0 10px; font-size: 15px; }
+      ul { margin: 0; padding-left: 18px; }
+      .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+      .status { margin-top: 10px; font-size: 13px; }
+      .error { color: var(--danger); }
+      .ok { color: var(--accent); }
+      footer {
+        text-align: center;
+        color: var(--muted);
+        font-size: 12px;
+        padding: 30px 0 50px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Auto Job Apply — JD Parser</h1>
+      <p>Paste a job opening link. We’ll extract responsibilities and requirements, then save the JD to Drive.</p>
+    </header>
+    <div class="container">
+      <div class="card">
+        <form id="job-form">
+          <label for="url">Job URL</label>
+          <input id="url" type="url" placeholder="https://example.com/job/123" required />
+          <div class="actions">
+            <button id="submit-btn" type="submit">Parse & Save</button>
+            <button id="demo-btn" type="button" class="muted-btn">Use IBM Example</button>
+          </div>
+        </form>
+        <div id="status" class="status"></div>
+        <div class="result" id="result" hidden>
+          <div class="panel">
+            <h3>Responsibilities</h3>
+            <ul id="resp-list"></ul>
+          </div>
+          <div class="panel">
+            <h3>Requirements</h3>
+            <ul id="req-list"></ul>
+          </div>
+        </div>
+        <div class="note">
+          Tip: Works best with full job pages (not PDFs). Common synonyms for sections are handled.
+        </div>
+      </div>
+    </div>
+    <footer>© Auto Job Apply</footer>
+
+    <script>
+      const form = document.getElementById('job-form');
+      const urlInput = document.getElementById('url');
+      const statusEl = document.getElementById('status');
+      const resultEl = document.getElementById('result');
+      const respList = document.getElementById('resp-list');
+      const reqList = document.getElementById('req-list');
+      const submitBtn = document.getElementById('submit-btn');
+      const demoBtn = document.getElementById('demo-btn');
+
+      demoBtn.addEventListener('click', () => {
+        urlInput.value = 'https://ibmglobal.avature.net/en_US/careers/JobDetail?jobId=71800&source=SN_LinkedIn';
+      });
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = urlInput.value.trim();
+        if (!url) return;
+
+        statusEl.textContent = 'Parsing and saving...';
+        statusEl.className = 'status';
+        submitBtn.disabled = true;
+        resultEl.hidden = true;
+        respList.innerHTML = '';
+        reqList.innerHTML = '';
+
+        try {
+          const res = await fetch('/api/parse-job', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url }),
+          });
+          const data = await res.json();
+
+          if (!res.ok || !data.success) {
+            throw new Error(data.error || 'Unexpected error');
+          }
+
+          const { parsed, storage } = data;
+          (parsed.responsibilities || []).forEach(item => {
+            const li = document.createElement('li'); li.textContent = item; respList.appendChild(li);
+          });
+          (parsed.requirements || []).forEach(item => {
+            const li = document.createElement('li'); li.textContent = item; reqList.appendChild(li);
+          });
+
+          resultEl.hidden = false;
+          if (storage && storage.provider === 'google-drive') {
+            statusEl.innerHTML = 'Saved to Google Drive <span class=\"ok\">✔</span>';
+          } else if (storage && storage.provider === 'local') {
+            statusEl.innerHTML = 'Saved locally to ./output <span class=\"ok\">✔</span>';
+          } else {
+            statusEl.textContent = 'Parsed successfully.';
+          }
+        } catch (err) {
+          statusEl.innerHTML = '<span class=\"error\">' + (err.message || 'Failed') + '</span>';
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>
+
+
